@@ -12,7 +12,7 @@ namespace Foreman
 		public static int TabBorder { get { return border; } }
 
 		public LinkType LinkType;
-		public Item Item { get; private set; }
+		public ItemQualityPair Item { get; private set; }
 		public IEnumerable<ReadOnlyNodeLink> Links { get { return LinkType == LinkType.Input ? DisplayedNode.InputLinks.Where(l => l.Item == Item) : DisplayedNode.OutputLinks.Where(l => l.Item == Item); } }
 
 		public bool HideItemTab { get; set; }
@@ -40,7 +40,7 @@ namespace Foreman
 
 		private readonly ReadOnlyBaseNode DisplayedNode;
 
-		public ItemTabElement(Item item, LinkType type, ProductionGraphViewer graphViewer, BaseNodeElement node) : base(graphViewer, node)
+		public ItemTabElement(ItemQualityPair item, LinkType type, ProductionGraphViewer graphViewer, BaseNodeElement node) : base(graphViewer, node)
 		{
 			DisplayedNode = node.DisplayedNode;
 			Item = item;
@@ -139,14 +139,14 @@ namespace Foreman
 			{
 				if (LinkType == LinkType.Input)
 				{
-					tti.Text = rNode.BaseRecipe.GetIngredientFriendlyName(Item);
+					tti.Text = Item.Item is Fluid ? rNode.BaseRecipe.Recipe.GetIngredientFriendlyName(Item.Item) : Item.FriendlyName;
 				}
-				else //if(LinkType == LinkType.Output)
-				{
-					tti.Text = rNode.BaseRecipe.GetProductFriendlyName(Item);
+				else
+				{ //if(LinkType == LinkType.Output)
+					tti.Text = Item.Item is Fluid ? rNode.BaseRecipe.Recipe.GetProductFriendlyName(Item.Item) : Item.FriendlyName;
 				}
 			}
-			else if ((Item is Fluid fluid) && fluid.IsTemperatureDependent)
+			else if ((Item.Item is Fluid fluid) && fluid.IsTemperatureDependent)
 			{
 				fRange tempRange = LinkChecker.GetTemperatureRange(fluid, parentNode.DisplayedNode, (LinkType == LinkType.Input) ? LinkType.Output : LinkType.Input, true); //input type tab means output of connection link and vice versa
 				if (tempRange.Ignore && DisplayedNode is ReadOnlyPassthroughNode)
@@ -176,15 +176,18 @@ namespace Foreman
 
 		public override void MouseUp(Point graph_point, MouseButtons button, bool wasDragged)
 		{
+
 			if (button == MouseButtons.Right)
 			{
 				List<ReadOnlyNodeLink> connections = new List<ReadOnlyNodeLink>();
 				if (LinkType == LinkType.Input)
 				{
+					// right clicked on an input connection
 					connections.AddRange(DisplayedNode.InputLinks.Where(l => l.Item == Item));
 				}
 				else //if (LinkType == LinkType.Output)
 				{
+					// right clicked on an output connection
 					connections.AddRange(DisplayedNode.OutputLinks.Where(l => l.Item == Item));
 				}
 
@@ -194,6 +197,36 @@ namespace Foreman
 						RightClickMenu.Close();
 						foreach (ReadOnlyNodeLink link in connections)
 						{
+							graphViewer.Graph.DeleteLink(link);
+						}
+
+						graphViewer.Graph.UpdateNodeValues();
+					}))
+				{ Enabled = connections.Count > 0 });
+				RightClickMenu.Items.Add(new ToolStripMenuItem("Break into passthrough node", null,
+					new EventHandler((o, e) =>
+					{
+						RightClickMenu.Close();
+						// make new passthrough node, positioned above this itemtab element with the correct item type
+						// connect all connections to the appropriate input or output
+						// delete all connections to the original node
+						// connect the passthrough node to the original node
+						// graphViewer.AddPassthroughNodesFromSelection(LinkType, (Size)Point.Subtract(graph_point, (Size)myParent.Location));
+
+						graphViewer.Graph.SetUndoCheckpoint();
+						ReadOnlyPassthroughNode newNode = graphViewer.BreakoutPassthroughNode(DisplayedNode, LinkType, (Size)Point.Subtract(graph_point, (Size)myParent.Location), Item);
+
+
+						foreach (ReadOnlyNodeLink link in connections)
+						{
+							if (LinkType == LinkType.Output)
+							{
+								graphViewer.Graph.CreateLink(newNode, link.Consumer, Item);
+							}
+							else
+							{
+								graphViewer.Graph.CreateLink(link.Supplier, newNode, Item);
+							}
 							graphViewer.Graph.DeleteLink(link);
 						}
 

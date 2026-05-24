@@ -36,14 +36,13 @@ namespace Foreman
 				float maxLineWidth = DisplayedNode.InputLinks.Concat(DisplayedNode.OutputLinks).Select(l => graphViewer.LinkElementDictionary[l].LinkWidth).Max();
 				Point inputPoint = InputTabs[0].GetConnectionPoint();
 				Point outputPoint = OutputTabs[0].GetConnectionPoint();
-				using (Pen pen = new Pen(DisplayedNode.PassthroughItem.AverageColor, maxLineWidth) { EndCap = System.Drawing.Drawing2D.LineCap.Round, StartCap = System.Drawing.Drawing2D.LineCap.Round })
-				{
+				using (Pen pen = new Pen(DisplayedNode.PassthroughItem.Item.AverageColor, maxLineWidth) { EndCap = System.Drawing.Drawing2D.LineCap.Round, StartCap = System.Drawing.Drawing2D.LineCap.Round }) {
 					graphics.DrawLine(pen, inputPoint, outputPoint);
 				}
 
 				if (style == NodeDrawingStyle.Regular)
 				{
-					using (Brush brush = new SolidBrush(DisplayedNode.PassthroughItem.AverageColor))
+					using (Brush brush = new SolidBrush(DisplayedNode.PassthroughItem.Item.AverageColor))
 					{
 						graphics.FillEllipse(brush, inputPoint.X - 6, Math.Min(outputPoint.Y, inputPoint.Y) - 6 + (ItemTabElement.TabWidth / 2), 12, 12);
 						graphics.FillEllipse(brush, inputPoint.X - 6, Math.Max(outputPoint.Y, inputPoint.Y) - 6 - (ItemTabElement.TabWidth / 2), 12, 12);
@@ -99,6 +98,51 @@ namespace Foreman
 		protected override void AddRClickMenuOptions(bool nodeInSelection)
 		{
 			RightClickMenu.Items.Add(new ToolStripSeparator());
+			RightClickMenu.Items.Add(new ToolStripMenuItem("Dissolve passthrough node", null,
+					new EventHandler((o, e) =>
+					{
+						RightClickMenu.Close();
+
+						// for each input link, check the output source of that link and connect it to all the output links' cooresponding input destinations
+						// un-bundles the passthrough node.
+						// be very careful using this on passthrough nodes that have multiple to multiple connections.
+
+						List<ReadOnlyBaseNode> consumers = new List<ReadOnlyBaseNode>();
+						List<ReadOnlyBaseNode> suppliers = new List<ReadOnlyBaseNode>();
+
+						foreach (ReadOnlyNodeLink link in DisplayedNode.InputLinks) {
+							suppliers.Add(link.Supplier);
+						}
+
+						//DisplayedNode.Outputs
+
+
+						foreach (ReadOnlyNodeLink link in DisplayedNode.OutputLinks)
+						{
+							consumers.Add(link.Consumer);
+						}
+
+
+						graphViewer.Graph.SetUndoCheckpoint();
+						foreach (ReadOnlyBaseNode supplier in suppliers) {
+							foreach (ReadOnlyBaseNode consumer in consumers) {
+								if (supplier != consumer) {
+									graphViewer.Graph.CreateLink(supplier, consumer, DisplayedNode.PassthroughItem);
+								}
+
+							}
+						}
+
+						graphViewer.Graph.DeleteNode(DisplayedNode);
+
+
+						graphViewer.Graph.UpdateNodeValues();
+				}
+				)
+				)
+				{ Enabled = DisplayedNode.OutputLinks.Count() > 0 && DisplayedNode.InputLinks.Count() > 0 }
+			);
+
 			if (DisplayedNode.SimpleDraw)
 			{
 				RightClickMenu.Items.Add(new ToolStripMenuItem("Dont simple-draw node", null,

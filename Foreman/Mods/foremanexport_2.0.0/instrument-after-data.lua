@@ -4,7 +4,7 @@ local function ExportLine(text, indentSize)
 		indentSize = indentSize - 1
 		indents = indents..'	'
 	end
-	log(indents..text)
+	localised_print(indents..text)
 end
 
 local function ExportParameter(paramName, paramValue, numerical, suffix, indentSize)
@@ -70,8 +70,10 @@ output['items'] = {}
 output['fluids'] = data.raw.fluid
 output['groups'] = data.raw['item-group']
 output['entities'] = {}
+output['qualities'] = data.raw.quality
 
-for _, section in ipairs({ 'ammo', 'armor', 'capsule', 'gun', 'item', 'item-with-entity-data', 'item-with-inventory', 'item-with-label', 'item-with-tags', 'mining-tool', 'module', 'rail-planner', 'repair-tool', 'selection-tool', 'spider-vehicle', 'spidertron-remote', 'tool', 'upgrade-item' }) do
+--depreciated: 'item-with-inventory', 'item-with-label', 'item-with-tags'
+for _, section in ipairs({ 'ammo', 'armor', 'capsule', 'gun', 'item', 'item-with-entity-data', 'module', 'rail-planner', 'repair-tool', 'selection-tool', 'spider-vehicle', 'spidertron-remote', 'tool', 'upgrade-item' }) do
 	for name, obj in pairs(data.raw[section]) do
 		output['items'][name] = obj
 	end
@@ -82,6 +84,7 @@ for _, section in ipairs({'assembling-machine', 'beacon', 'furnace', 'mining-dri
 		output['entities'][name] = obj
 	end
 end
+
 
 ExportLine('<<<START-EXPORT-P1>>>', 0)
 ExportLine('{', 0)
@@ -150,7 +153,21 @@ for _, data in pairs(output.groups) do
 	ExportIcon(data.icon, data.icon_size, data.icons)
 	counter = counter - 1 if counter > 0 then ExportLine('},', 2) else ExportLine('}', 2) end
 end
-ExportLine(']', 1)
+ExportLine('],', 1)
+
+ExportLine('"qualities": [', 1)
+if output.qualities ~= nil then
+	counter = 0 for _,_ in pairs(output.qualities) do counter = counter + 1 end
+	for _, data in pairs(output.qualities) do
+		ExportLine('{', 2)
+		ExportParameter('name', data.name, false, ',', 3)
+		ExportParameter('icon_name', "icon.q."..data.name, false, ',', 3)
+		ExportIcon(data.icon, data.icon_size, data.icons)
+		counter = counter - 1 if counter > 0 then ExportLine('},', 2) else ExportLine('}', 2) end
+	end
+end
+ExportLine(']', 1)	
+
 
 ExportLine('}', 0)
 ExportLine('<<<END-EXPORT-P1>>>', 0)
